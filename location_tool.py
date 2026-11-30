@@ -60,10 +60,6 @@ LOCATE_POLL_S = 1.0
 # the flight instead of answering "no location" and sending the model astray.
 VOICE_FIX_GRACE_S = 10.0
 VOICE_FIX_GRACE_POLL_S = 0.5
-# Conduit sends fixes on events (message, call open, moves), never on a timer,
-# so a fix older than this is usually still right — but it is spoken as
-# "the location from then", not as current. Set by the user 2026-11-30.
-VOICE_FRESH_WINDOW_S = 300.0
 
 SCHEMA: dict[str, Any] = {
     "name": TOOL_NAME,
@@ -287,7 +283,7 @@ def voice_handle(args: Any, *, device_id: str, store: LocationStore, provider: s
             now = store.clock()
         answer = _read(store, view, action, wanted, now)
         if action == "now" and answer.get("known"):
-            answer["note"] = _voice_now_note(answer["as_of"], now - view["fix"]["at"])
+            answer["note"] = _voice_now_note(answer["as_of"])
         return _spoken(answer)
     except LocationError as error:
         return {"ok": False, "error": error.code, "note": str(error)}
@@ -347,16 +343,14 @@ def _voice_fix_grace(store: LocationStore, device_id: str, view: dict[str, Any])
     return view
 
 
-def _voice_now_note(as_of: str, age: float) -> str:
-    """Voice 'now' notes keyed to the fresh window: inside it the fix is the
-    user's location, full stop; outside it Conduit has simply sent nothing
-    newer (fixes are event-driven), so use it and say from when."""
-    if age <= VOICE_FRESH_WINDOW_S:
-        return (f"Current as of {as_of}: treat this as where the user is. You already have their location "
-                "for this conversation — don't read it again unless they say they've moved or the topic is "
-                "live movement.")
-    return (f"Nothing newer has arrived (Conduit sends fixes when the user writes, calls, or moves, not on a "
-            f"timer; this is from {as_of}). Use it, but lead with one short phrase that you're using the "
+def _voice_now_note(as_of: str) -> str:
+    """Voice 'now' note: fixes are event-driven (message, call open, moves),
+    never on a timer, so this fix simply is the newest Conduit has — the model
+    judges staleness from the stamp it is shown, no fixed window."""
+    return (f"Current as of {as_of}: treat this as where the user is. You already have their location "
+            "for this conversation — don't read it again unless they say they've moved or the topic is "
+            "live movement. Conduit sends fixes when the user writes, calls, or moves, not on a timer, "
+            "so if this is older than the conversation, lead with one short phrase that you're using the "
             "location from then.")
 
 

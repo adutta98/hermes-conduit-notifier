@@ -18,7 +18,7 @@ checks it). The format is fixed, because Conduit reads it:
 ### Fixes
 
 - A voice call that asked where you were right as your call-open location was still uploading was told you hadn't shared one, and the call searched from the wrong city. The first location read now waits briefly for that fix.
-- On voice calls, the location tool now says plainly whether the latest fix is recent, or simply nothing newer than your last message or call, and asks the model to say it's using the location from then before using an older one.
+- On voice calls, the location tool now says plainly that fixes are event-driven, never on a timer, and asks the model to say it's using the location from then if the newest fix predates the conversation.
 
 ## 0.213.6 (2026-11-30)
 
