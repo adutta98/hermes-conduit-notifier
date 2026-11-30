@@ -6,6 +6,8 @@ import secrets
 import sqlite3
 import stat
 import sys
+import threading
+import time
 import types
 from datetime import datetime, timezone
 
@@ -1349,6 +1351,44 @@ def test_a_paused_phone_isnt_read_by_voice(voice):
     phone = _voice_phone(store, fix=fix())
     store.ingest(phone.seal(phone.batch(sharing=sharing(paused_until="2099-01-01T00:00:00+00:00"))))
     assert _voice_call(client, phone, {"action": "now"})["error"] == "paused"
+
+
+def test_voice_now_says_a_recent_fix_needs_no_re_read(voice):
+    client, store = voice
+    phone = _voice_phone(store, fix=fix())
+    answer = _voice_call(client, phone, {"action": "now"})
+    assert "don't read it again" in answer["note"]
+
+
+def test_voice_now_uses_an_older_fix_and_says_from_when(voice):
+    client, store = voice
+    phone = _voice_phone(store, fix=fix(at="2026-10-13T04:58:00+01:00"))
+    answer = _voice_call(client, phone, {"action": "now"})
+    assert answer["known"] and "not on a timer" in answer["note"]
+    assert "location from then" in answer["note"]
+
+
+def test_voice_now_waits_for_a_fix_still_in_flight(voice):
+    client, store = voice
+    live = api.core._plugin_package_module("location_tool")
+    old_wait, old_poll = live.VOICE_FIX_GRACE_S, live.VOICE_FIX_GRACE_POLL_S
+    live.VOICE_FIX_GRACE_S, live.VOICE_FIX_GRACE_POLL_S = 2.0, 0.05
+    try:
+        phone = _voice_phone(store)
+        store.ingest(phone.seal(phone.batch()))  # view exists, but no fix has arrived yet
+        answers: dict = {}
+
+        def ask():
+            answers.update(_voice_call(client, phone, {"action": "now"}))
+
+        asker = threading.Thread(target=ask)
+        asker.start()
+        time.sleep(0.4)
+        store.ingest(phone.seal(phone.batch(fix=fix(source="call"))))
+        asker.join(10)
+        assert answers.get("known") and answers["source"] == "during a voice call"
+    finally:
+        live.VOICE_FIX_GRACE_S, live.VOICE_FIX_GRACE_POLL_S = old_wait, old_poll
 
 
 def test_a_location_voice_request_needs_the_device_key_and_its_tool(voice):

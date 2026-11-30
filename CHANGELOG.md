@@ -13,6 +13,13 @@ checks it). The format is fixed, because Conduit reads it:
 - One line per change, starting with `- `. Fixes say what goes wrong without
   the update. Plain words: these show on a phone.
 
+## 0.213.7 (2026-11-30)
+
+### Fixes
+
+- A voice call that asked where you were right as your call-open location was still uploading was told you hadn't shared one, and the call searched from the wrong city. The first location read now waits briefly for that fix.
+- On voice calls, the location tool now says plainly whether the latest fix is recent, or simply nothing newer than your last message or call, and asks the model to say it's using the location from then before using an older one.
+
 ## 0.213.6 (2026-11-30)
 
 ### Fixes

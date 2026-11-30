@@ -55,6 +55,15 @@ MAX_HISTORY_DAYS = 31
 MAX_HISTORY_ROWS = 200
 LOCATE_WAIT_S = 20.0
 LOCATE_POLL_S = 1.0
+# A call-open fix can still be uploading when the call's first location read
+# lands (measured ~9 s lag once, racing the read in the same second). Wait out
+# the flight instead of answering "no location" and sending the model astray.
+VOICE_FIX_GRACE_S = 10.0
+VOICE_FIX_GRACE_POLL_S = 0.5
+# Conduit sends fixes on events (message, call open, moves), never on a timer,
+# so a fix older than this is usually still right — but it is spoken as
+# "the location from then", not as current. Set by the user 2026-11-30.
+VOICE_FRESH_WINDOW_S = 300.0
 
 SCHEMA: dict[str, Any] = {
     "name": TOOL_NAME,
@@ -272,7 +281,14 @@ def voice_handle(args: Any, *, device_id: str, store: LocationStore, provider: s
             return {"ok": False, "error": "paused",
                     "note": "The user has paused location sharing (or turned it off) in Conduit. Don't guess where "
                             "they are; ask them if it matters."}
-        return _spoken(_read(store, view, action, wanted, now))
+        if action == "now" and view["fix"] is None:
+            # A paused phone never sends: only an unpaused one can have a fix still in flight.
+            view = _voice_fix_grace(store, device_id, view)
+            now = store.clock()
+        answer = _read(store, view, action, wanted, now)
+        if action == "now" and answer.get("known"):
+            answer["note"] = _voice_now_note(answer["as_of"], now - view["fix"]["at"])
+        return _spoken(answer)
     except LocationError as error:
         return {"ok": False, "error": error.code, "note": str(error)}
     except Exception:  # noqa: BLE001 — the answer is sealed even when the read fails
@@ -315,6 +331,33 @@ def voice_context(store: LocationStore, device_id: str, reader: str, profile: st
     except Exception:  # noqa: BLE001 — a briefing goes on without it
         logger.warning("conduit_location: no location for a call's briefing", exc_info=True)
         return None
+
+
+def _voice_fix_grace(store: LocationStore, device_id: str, view: dict[str, Any]) -> dict[str, Any]:
+    """Briefly wait for a fix that is still in flight (the call-open push
+    races the call's first read). The read costs the phone nothing; answering
+    'no location' when a fix lands a second later sends the whole call off a
+    cliff."""
+    deadline = time.monotonic() + VOICE_FIX_GRACE_S
+    while time.monotonic() < deadline:
+        time.sleep(VOICE_FIX_GRACE_POLL_S)
+        fresh = store.snapshot(device_id)
+        if fresh is not None and fresh["fix"] is not None:
+            return fresh
+    return view
+
+
+def _voice_now_note(as_of: str, age: float) -> str:
+    """Voice 'now' notes keyed to the fresh window: inside it the fix is the
+    user's location, full stop; outside it Conduit has simply sent nothing
+    newer (fixes are event-driven), so use it and say from when."""
+    if age <= VOICE_FRESH_WINDOW_S:
+        return (f"Current as of {as_of}: treat this as where the user is. You already have their location "
+                "for this conversation — don't read it again unless they say they've moved or the topic is "
+                "live movement.")
+    return (f"Nothing newer has arrived (Conduit sends fixes when the user writes, calls, or moves, not on a "
+            f"timer; this is from {as_of}). Use it, but lead with one short phrase that you're using the "
+            "location from then.")
 
 
 def _spoken(answer: dict[str, Any]) -> dict[str, Any]:
