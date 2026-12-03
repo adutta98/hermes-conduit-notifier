@@ -70,7 +70,8 @@ _TIME = re.compile(r"^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+")
 
 _PLACE_ARG = ("Where: \"me\" (the user's current position), one of their saved place names (from conduit_location "
-              "places), an address or a name (\"Heathrow Terminal 5\", \"nearest Boots\"), \"place_id:<id>\" from "
+              "places), plain words like \"home\", \"work\" or \"school\" (their saved place of that kind), an "
+              "address or a name (\"Heathrow Terminal 5\", \"nearest Boots\"), \"place_id:<id>\" from "
               "an earlier answer, or \"lat,lon\".")
 
 SCHEMA: dict[str, Any] = {

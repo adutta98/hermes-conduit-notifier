@@ -13,6 +13,12 @@ checks it). The format is fixed, because Conduit reads it:
 - One line per change, starting with `- `. Fixes say what goes wrong without
   the update. Plain words: these show on a phone.
 
+## 0.226.5 (2026-12-03)
+
+### Fixes
+
+- Asking for "work", "home" or "school" searched those words on Apple Maps instead of using your saved place of that kind, which once sent directions to "Work Run", a trail in Pennsylvania.
+
 ## 0.213.7 (2026-11-30)
 
 ### Fixes

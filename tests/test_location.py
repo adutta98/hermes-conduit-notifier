@@ -553,6 +553,24 @@ def test_distance_to_and_places_respect_private(home):
     assert {"name": "a private place", "private": True} in _call({"action": "places"})["places"]
 
 
+def test_plain_work_or_home_or_school_means_the_saved_place_of_that_kind():
+    # People say "work", not "Anish's Work"; the word must not fall through to
+    # an Apple Maps text search (that once answered "Work Run", in PA).
+    places = {
+        "p_a": {"id": "p_a", "name": "Anish's Work", "kind": "work", "private": False},
+        "p_b": {"id": "p_b", "name": "Bed", "kind": "home", "private": False},
+        "p_c": {"id": "p_c", "name": "Northside", "kind": "school", "private": False},
+    }
+    view = {"places": places}
+    assert tool._find_place(view, "work")["id"] == "p_a"
+    assert tool._find_place(view, "THE OFFICE")["id"] == "p_a"
+    assert tool._find_place(view, "Home")["id"] == "p_b"
+    assert tool._find_place(view, "school")["id"] == "p_c"
+    # Two places of one kind stay ambiguous: the word names no place.
+    places["p_d"] = {"id": "p_d", "name": "Second Job", "kind": "work", "private": False}
+    assert tool._find_place(view, "work") is None
+
+
 def test_no_distance_blames_the_fix_when_it_carried_none(home):
     # The usual cause: a background fix without distances, not a setting the
     # user never touched, which the note used to claim.

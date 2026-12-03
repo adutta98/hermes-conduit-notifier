@@ -782,6 +782,20 @@ def _rule_view(rule: dict[str, Any]) -> dict[str, Any]:
 # --- Helpers -----------------------------------------------------------------------------
 
 
+# Plain words people say for the Apple-saved places: a saved place's kind is
+# home, work or school, so "work" or "the office" means the saved place of
+# that kind when there is exactly one. Without this the word falls through to
+# an Apple Maps text search, which answers with unrelated businesses ("Work
+# Run", a Pennsylvania trail, for "work").
+_KIND_WORDS = {
+    "work": "work", "my work": "work", "the work": "work", "workplace": "work",
+    "office": "work", "my office": "work", "the office": "work",
+    "home": "home", "my home": "home", "the home": "home",
+    "house": "home", "my house": "home", "the house": "home",
+    "school": "school", "my school": "school", "the school": "school",
+}
+
+
 def _find_place(view: dict[str, Any], wanted: Any) -> dict[str, Any] | None:
     if not isinstance(wanted, str) or not wanted.strip():
         return None
@@ -789,6 +803,11 @@ def _find_place(view: dict[str, Any], wanted: Any) -> dict[str, Any] | None:
     for place in view["places"].values():
         if place["name"].casefold() == key or place["id"] == wanted.strip():
             return place
+    kind = _KIND_WORDS.get(key)
+    if kind is not None:
+        same_kind = [place for place in view["places"].values() if place.get("kind") == kind]
+        if len(same_kind) == 1:
+            return same_kind[0]
     return None
 
 

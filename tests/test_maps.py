@@ -282,6 +282,7 @@ def test_directions_go_to_the_phone_and_come_back_readable(home, monkeypatch):
 @pytest.mark.parametrize("place, ref", [
     ("me", {"me": True}),
     ("Work", {"saved": "p_work"}),
+    ("the office", {"saved": "p_work"}),
     ("place_id:I63A4F2F1E8C9", {"place_id": "I63A4F2F1E8C9"}),
     ("51.5, -0.12", {"lat": 51.5, "lon": -0.12}),
     ("Heathrow Terminal 5", {"text": "Heathrow Terminal 5"}),
