@@ -13,6 +13,12 @@ checks it). The format is fixed, because Conduit reads it:
 - One line per change, starting with `- `. Fixes say what goes wrong without
   the update. Plain words: these show on a phone.
 
+## 0.247.5 (2026-12-09)
+
+### Fixes
+
+- Hanging up on a voice call while the assistant was still talking lost everything it had said: the host's log now keeps the words as they were spoken, so a call cut short still shows in writing what was said.
+
 ## 0.247.4 (2026-12-09)
 
 ### Fixes

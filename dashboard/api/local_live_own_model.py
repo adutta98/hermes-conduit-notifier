@@ -91,6 +91,11 @@ class _LocalLiveOwnModel:
         # The latest call ids, so one the server names twice runs once.
         self.seen: "collections.OrderedDict[str, None]" = collections.OrderedDict()
         self.tasks: Set["asyncio.Task[None]"] = set()
+        # What the server has said so far, fragment by fragment: a call that
+        # ends mid-response never sees the transcript's done, and these are
+        # the only written words of what it got through saying.
+        self.said: List[str] = []
+        self.said_logged = False
         self.closed = False
         call.own_model = self
 
@@ -101,6 +106,11 @@ class _LocalLiveOwnModel:
 
     def close(self) -> None:
         self.closed = True
+        if self.said and not self.said_logged:
+            # The call ended before a response finished; what the server got
+            # through saying is still the call's story, in writing.
+            logger.info("Local Live: the server said on the call, cut short: %s",
+                        " ".join("".join(self.said).split())[:600])
         for task in list(self.tasks):
             task.cancel()
         self.read_back.close()
@@ -164,6 +174,19 @@ class _LocalLiveOwnModel:
                 said = None
             if isinstance(said, str) and said.strip():
                 logger.info("Local Live: the server said on the call: %s", " ".join(said.split())[:600])
+                self.said_logged = True
+            return text
+        if not self.closed and not self.said_logged \
+                and ('"response.output_audio_transcript.delta"' in text
+                     or '"response.audio_transcript.delta"' in text):
+            # The same story fragment by fragment, kept in case the call ends
+            # before a response does: close() writes what it holds.
+            try:
+                delta = json.loads(text).get("delta")
+            except (ValueError, RecursionError):
+                delta = None
+            if isinstance(delta, str) and delta:
+                self.said.append(delta)
             return text
         if self.closed or any(kind in text for kind in _LOCAL_LIVE_OWN_MODEL_AUDIO) \
                 or not any(kind in text for kind in _LOCAL_LIVE_OWN_MODEL_KINDS):

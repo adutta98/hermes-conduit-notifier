@@ -2557,6 +2557,24 @@ def test_an_own_model_reply_is_written_to_the_log_as_spoken_words(client, hermes
     assert any("seventy one and sunny in Alpharetta" in record.getMessage() for record in caplog.records)
 
 
+def test_an_own_model_call_that_ends_mid_reply_still_writes_what_was_said_to_the_log(client, hermes, server, caplog):
+    # The call hangs up while the server is still speaking: the transcript's
+    # done never comes, and the fragments gathered on the way are the only
+    # written words of the call.
+    import logging
+    _own_model(hermes)
+    server.upstream = upstream = ReadBackUpstream(refuses=False)
+    with caplog.at_level(logging.INFO):
+        with client.websocket_connect(f"{BASE}/local-live/socket") as ws:
+            _own_ready(ws, upstream)
+            for delta in ("It is seventy one and ", "sunny in Alpharetta."):
+                upstream.push({"type": "response.output_audio_transcript.delta", "delta": delta})
+                _next(ws, "response.output_audio_transcript.delta")
+            _finish(ws)
+    assert any("cut short: It is seventy one and sunny in Alpharetta." in record.getMessage()
+               for record in caplog.records)
+
+
 def test_an_own_model_server_that_names_each_reply_frame_twice_is_heard_and_captioned_once(client, hermes, server):
     # Issue 2783: the server sends each frame under OpenAI's beta name and the
     # GA's; the call plays and captions what reaches it, so only one goes on.
