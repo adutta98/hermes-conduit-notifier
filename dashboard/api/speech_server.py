@@ -148,9 +148,10 @@ def speech_server_own_model(settings: Optional[Dict[str, Any]] = None) -> bool:
 # A server whose model answers writes the call's instructions into its own
 # memory before the call starts, and a small server counts that memory in
 # seconds of audio: every prompt token spends a little of the call. These
-# servers run on the opening of the agent's instructions under
-# ``voice.speech_server.own_model_compact``, so the persona arrives and the
-# conversation keeps the rest. A hosted model leaves this off.
+# servers run on the opening of the agent's instructions plus their dynamic
+# tail under ``voice.speech_server.own_model_compact``, and without the
+# call's tools — their schemas cost hundreds of tokens apiece and a small
+# server has no timeline to spare them. A hosted model leaves this off.
 SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS = 2_400
 
 
@@ -285,13 +286,19 @@ class SpeechServerOwnModel(SpeechServerDrive):
         session = frame.get("session")
         if not isinstance(session, dict):
             session = frame["session"] = {}
-        if self.compact and len(instructions) > SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS:
-            kept = instructions[:SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS].rsplit(" ", 1)[0]
-            logger.info("Local Live: the answer prompt keeps its opening, %d of %d characters, with the call's %d tools (%s); opening: %s",
-                        len(kept), len(instructions), len(tools),
-                        ", ".join(sorted(str(tool.get("name") or "?") for tool in tools)),
-                        kept[:240].replace("\n", " "))
-            instructions = kept
+        if self.compact:
+            if len(instructions) > SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS:
+                half = SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS // 2
+                head = instructions[:half].rsplit(" ", 1)[0]
+                tail = instructions[-(SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS - half - 1):]
+                tail = tail.split(" ", 1)[-1]
+                logger.info("Local Live: the answer prompt keeps its opening and tail, %d of %d characters, opening: %s",
+                            len(head) + len(tail) + 1, len(instructions), head[:180].replace("\n", " "))
+                instructions = head + "\n" + tail
+            if tools:
+                logger.info("Local Live: the call's %d tools are left out of the answer prompt (no timeline to spare): %s",
+                            len(tools), ", ".join(sorted(str(tool.get("name") or "?") for tool in tools)))
+            tools = []
         session["instructions"] = instructions
         # Always the call's current tools: a setup sent again with none
         # takes the earlier ones away.

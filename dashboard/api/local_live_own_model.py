@@ -155,6 +155,16 @@ class _LocalLiveOwnModel:
         """The frame to pass on to the call, or None for one that stays here."""
         if not self.mine:
             return await self.read_back.from_server(text)
+        if not self.closed and '"response.output_audio_transcript.done"' in text:
+            # The call's spoken words, kept in the host's log: this is the
+            # only place they exist in writing.
+            try:
+                said = json.loads(text).get("transcript")
+            except (ValueError, RecursionError):
+                said = None
+            if isinstance(said, str) and said.strip():
+                logger.info("Local Live: the server said on the call: %s", " ".join(said.split())[:600])
+            return text
         if self.closed or any(kind in text for kind in _LOCAL_LIVE_OWN_MODEL_AUDIO) \
                 or not any(kind in text for kind in _LOCAL_LIVE_OWN_MODEL_KINDS):
             return text

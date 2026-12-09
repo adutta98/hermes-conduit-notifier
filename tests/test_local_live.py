@@ -2509,10 +2509,11 @@ def test_an_agent_call_is_answered_by_the_servers_own_model_with_the_calls_instr
     assert status["answers_alone"] is False and status["speech_server"]["own_model"] is True
 
 
-def test_an_own_model_call_on_a_compact_server_keeps_the_prompts_opening_and_the_tools(client, hermes, server):
+def test_an_own_model_call_on_a_compact_server_keeps_the_prompts_opening_and_tail_and_leaves_the_tools_out(client, hermes, server):
     _own_model(hermes, own_model_compact=True)
     server.upstream = upstream = ReadBackUpstream(refuses=False)
-    long_prompt = "You are Hermes' voice on a phone call. " + "Be brief, warm and spoken. " * 500
+    long_prompt = ("You are Hermes' voice on a phone call. " + "Be brief, warm and spoken. " * 500
+                   + "When this call started, the user was near Alpharetta, Georgia.")
     with client.websocket_connect(f"{BASE}/local-live/socket") as ws:
         _agent(ws, instructions=long_prompt)
         ws.send_text(json.dumps(LIVE_UPDATE))
@@ -2522,12 +2523,12 @@ def test_an_own_model_call_on_a_compact_server_keeps_the_prompts_opening_and_the
     assert len(updates) == 1
     session = updates[0]["session"]
     assert session["instructions"].startswith("You are Hermes' voice on a phone call.")
-    assert len(session["instructions"]) <= api.speech_server.SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS
+    assert session["instructions"].endswith("the user was near Alpharetta, Georgia.")
+    assert len(session["instructions"]) <= api.speech_server.SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS + 1
     assert len(session["instructions"]) < len(long_prompt)
-    assert not session["instructions"].endswith(" ")
-    # The tools the model needs to hand work back answer for themselves.
-    assert [tool["name"] for tool in session["tools"]] == ["start_job", "list_jobs"]
-    assert session["tool_choice"] == "auto"
+    # No timeline to spare for tool schemas: a compact call answers by itself.
+    assert session["tools"] == []
+    assert session["tool_choice"] == "none"
 
 
 def test_an_own_model_call_on_a_compact_server_sends_a_short_prompt_as_it_came(client, hermes, server):
@@ -2538,6 +2539,22 @@ def test_an_own_model_call_on_a_compact_server_sends_a_short_prompt_as_it_came(c
         _finish(ws)
     updates = [frame for frame in upstream.sent if frame["type"] == "session.update"]
     assert updates[0]["session"]["instructions"] == "You are Hermes' voice."
+
+
+def test_an_own_model_reply_is_written_to_the_log_as_spoken_words(client, hermes, server, caplog):
+    import logging
+    _own_model(hermes)
+    server.upstream = upstream = ReadBackUpstream(refuses=False)
+    with caplog.at_level(logging.INFO):
+        with client.websocket_connect(f"{BASE}/local-live/socket") as ws:
+            _own_ready(ws, upstream)
+            upstream.push({"type": "response.output_audio_transcript.delta", "delta": "It is seventy one and "})
+            upstream.push({"type": "response.output_audio_transcript.done",
+                           "transcript": "It is seventy one and sunny in Alpharetta."})
+            heard, _ = _next(ws, "response.output_audio_transcript.done")
+            assert heard["transcript"] == "It is seventy one and sunny in Alpharetta."
+            _finish(ws)
+    assert any("seventy one and sunny in Alpharetta" in record.getMessage() for record in caplog.records)
 
 
 def test_an_own_model_server_that_names_each_reply_frame_twice_is_heard_and_captioned_once(client, hermes, server):
