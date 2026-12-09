@@ -17,7 +17,7 @@ checks it). The format is fixed, because Conduit reads it:
 
 ### Fixes
 
-- Hanging up on a voice call while the assistant was still talking lost everything it had said: the host's log now keeps the words as they were spoken, so a call cut short still shows in writing what was said.
+- Hanging up on a voice call while the assistant was still talking lost everything it had said, and after the first answer the call's log went quiet entirely: the host's log now keeps every answer the call hears, and what was said if the call is cut short mid-sentence.
 
 ## 0.247.4 (2026-12-09)
 

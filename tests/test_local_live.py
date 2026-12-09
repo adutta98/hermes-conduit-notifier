@@ -2575,6 +2575,36 @@ def test_an_own_model_call_that_ends_mid_reply_still_writes_what_was_said_to_the
                for record in caplog.records)
 
 
+def test_an_own_model_call_that_answers_twice_then_ends_mid_third_writes_every_response(client, hermes, server, caplog):
+    # A call the server answered twice, then hung up mid-way through a third:
+    # the first answer's done once set the "already written" flag and the log
+    # went quiet — every later answer, and the cut-short one, was lost. Each
+    # response must gather and write its own words, not just the first.
+    import logging
+    _own_model(hermes)
+    server.upstream = upstream = ReadBackUpstream(refuses=False)
+    with caplog.at_level(logging.INFO):
+        with client.websocket_connect(f"{BASE}/local-live/socket") as ws:
+            _own_ready(ws, upstream)
+            for answer in ("Hello, there.", "It is sunny in Alpharetta."):
+                upstream.push({"type": "response.created", "response": {"id": answer}})
+                _next(ws, "response.created")
+                upstream.push({"type": "response.output_audio_transcript.delta", "delta": answer})
+                _next(ws, "response.output_audio_transcript.delta")
+                upstream.push({"type": "response.output_audio_transcript.done", "transcript": answer})
+                _next(ws, "response.output_audio_transcript.done")
+            upstream.push({"type": "response.created", "response": {"id": "third"}})
+            _next(ws, "response.created")
+            for delta in ("And I am still ", "here helping."):
+                upstream.push({"type": "response.output_audio_transcript.delta", "delta": delta})
+                _next(ws, "response.output_audio_transcript.delta")
+            _finish(ws)
+    messages = [record.getMessage() for record in caplog.records]
+    assert any("the server said on the call: Hello, there." in m for m in messages)
+    assert any("the server said on the call: It is sunny in Alpharetta." in m for m in messages)
+    assert any("cut short: And I am still here helping." in m for m in messages)
+
+
 def test_an_own_model_server_that_names_each_reply_frame_twice_is_heard_and_captioned_once(client, hermes, server):
     # Issue 2783: the server sends each frame under OpenAI's beta name and the
     # GA's; the call plays and captions what reaches it, so only one goes on.

@@ -175,6 +175,10 @@ class _LocalLiveOwnModel:
             if isinstance(said, str) and said.strip():
                 logger.info("Local Live: the server said on the call: %s", " ".join(said.split())[:600])
                 self.said_logged = True
+            # The response is over and its words are written: clear the
+            # fragments so the next response gathers its own, and a reply
+            # the call cuts short later still gets written by close().
+            self.said = []
             return text
         if not self.closed and not self.said_logged \
                 and ('"response.output_audio_transcript.delta"' in text
@@ -199,6 +203,10 @@ class _LocalLiveOwnModel:
         if kind == "response.created":
             self.active = True
             self.asked_at = None
+            # A new response starts: the previous one's "already written"
+            # flag must not silence this one's fragments.
+            self.said = []
+            self.said_logged = False
             return text
         if kind == "response.done":
             self.active = False
