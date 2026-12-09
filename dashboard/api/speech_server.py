@@ -145,6 +145,25 @@ def speech_server_own_model(settings: Optional[Dict[str, Any]] = None) -> bool:
     return value is True or (isinstance(value, str) and value.strip().lower() in _SPEECH_SERVER_TRUE)
 
 
+# A server whose model answers writes the call's instructions into its own
+# memory before the call starts, and a small server counts that memory in
+# seconds of audio: every prompt token spends a little of the call. These
+# servers run on the opening of the agent's instructions under
+# ``voice.speech_server.own_model_compact``, so the persona arrives and the
+# conversation keeps the rest. A hosted model leaves this off.
+SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS = 2_400
+
+
+def speech_server_own_model_compact(settings: Optional[Dict[str, Any]] = None) -> bool:
+    """Whether the instructions a server's own model is set up with are kept
+    to their opening (``voice.speech_server.own_model_compact``), for servers
+    that pay for a prompt with call time."""
+    if settings is None:
+        settings = _speech_server_settings()
+    value = settings.get("own_model_compact")
+    return value is True or (isinstance(value, str) and value.strip().lower() in _SPEECH_SERVER_TRUE)
+
+
 def speech_server_transcription_model(settings: Optional[Dict[str, Any]] = None) -> str:
     """The model a driven server is asked to transcribe with
     (``voice.speech_server.transcription_model``), or "" to ask for none: a
@@ -253,13 +272,24 @@ class SpeechServerOwnModel(SpeechServerDrive):
 
     answers = True
 
+    def __init__(self, transcription_model: str = "", voice: str = "", compact: bool = False) -> None:
+        super().__init__(transcription_model, voice)
+        self.compact = compact
+
     def own_update(self, frame: Dict[str, Any], instructions: str, tools: List[Dict[str, Any]]) -> Dict[str, Any]:
         """The call's session.update for a server that answers by itself:
         the call's instructions and tools, with the set voice and
-        transcription model. Its turn detection stays the call's."""
+        transcription model. Its turn detection stays the call's. On a
+        server that pays for a prompt with call time (compact) the
+        instructions keep their opening; the tools answer for themselves."""
         session = frame.get("session")
         if not isinstance(session, dict):
             session = frame["session"] = {}
+        if self.compact and len(instructions) > SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS:
+            kept = instructions[:SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS].rsplit(" ", 1)[0]
+            logger.info("Local Live: the answer prompt keeps its opening, %d of %d characters, with the call's %d tools.",
+                        len(kept), len(instructions), len(tools))
+            instructions = kept
         session["instructions"] = instructions
         # Always the call's current tools: a setup sent again with none
         # takes the earlier ones away.
@@ -277,7 +307,8 @@ def speech_server_drive(settings: Optional[Dict[str, Any]] = None) -> Optional[S
         settings = _speech_server_settings()
     voice = speech_server_voice(settings)
     if speech_server_own_model(settings):
-        return SpeechServerOwnModel(speech_server_transcription_model(settings), voice)
+        return SpeechServerOwnModel(speech_server_transcription_model(settings), voice,
+                                    speech_server_own_model_compact(settings))
     if speech_server_drives(settings):
         return SpeechServerDrive(speech_server_transcription_model(settings), voice)
     return SpeechServerSetup(voice) if voice else None

@@ -13,6 +13,12 @@ checks it). The format is fixed, because Conduit reads it:
 - One line per change, starting with `- `. Fixes say what goes wrong without
   the update. Plain words: these show on a phone.
 
+## 0.247.4 (2026-12-09)
+
+### Fixes
+
+- A voice call on a small speech server that answers by itself spent almost all of its time on the phone's full agent instructions before you said a word: on a server that counts its memory in seconds of audio, every prompt token costs call time. With voice.speech_server.own_model_compact the answer prompt keeps its opening and the conversation keeps the rest; the call's tools are sent as they are.
+
 ## 0.226.5 (2026-12-03)
 
 ### Fixes

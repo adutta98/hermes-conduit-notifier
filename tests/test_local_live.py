@@ -2509,6 +2509,37 @@ def test_an_agent_call_is_answered_by_the_servers_own_model_with_the_calls_instr
     assert status["answers_alone"] is False and status["speech_server"]["own_model"] is True
 
 
+def test_an_own_model_call_on_a_compact_server_keeps_the_prompts_opening_and_the_tools(client, hermes, server):
+    _own_model(hermes, own_model_compact=True)
+    server.upstream = upstream = ReadBackUpstream(refuses=False)
+    long_prompt = "You are Hermes' voice on a phone call. " + "Be brief, warm and spoken. " * 500
+    with client.websocket_connect(f"{BASE}/local-live/socket") as ws:
+        _agent(ws, instructions=long_prompt)
+        ws.send_text(json.dumps(LIVE_UPDATE))
+        _next(ws, "session.updated")
+        _finish(ws)
+    updates = [frame for frame in upstream.sent if frame["type"] == "session.update"]
+    assert len(updates) == 1
+    session = updates[0]["session"]
+    assert session["instructions"].startswith("You are Hermes' voice on a phone call.")
+    assert len(session["instructions"]) <= api.speech_server.SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS
+    assert len(session["instructions"]) < len(long_prompt)
+    assert not session["instructions"].endswith(" ")
+    # The tools the model needs to hand work back answer for themselves.
+    assert [tool["name"] for tool in session["tools"]] == ["start_job", "list_jobs"]
+    assert session["tool_choice"] == "auto"
+
+
+def test_an_own_model_call_on_a_compact_server_sends_a_short_prompt_as_it_came(client, hermes, server):
+    _own_model(hermes, own_model_compact=True)
+    server.upstream = upstream = ReadBackUpstream(refuses=False)
+    with client.websocket_connect(f"{BASE}/local-live/socket") as ws:
+        _own_ready(ws, upstream)
+        _finish(ws)
+    updates = [frame for frame in upstream.sent if frame["type"] == "session.update"]
+    assert updates[0]["session"]["instructions"] == "You are Hermes' voice."
+
+
 def test_an_own_model_server_that_names_each_reply_frame_twice_is_heard_and_captioned_once(client, hermes, server):
     # Issue 2783: the server sends each frame under OpenAI's beta name and the
     # GA's; the call plays and captions what reaches it, so only one goes on.
