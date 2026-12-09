@@ -287,8 +287,10 @@ class SpeechServerOwnModel(SpeechServerDrive):
             session = frame["session"] = {}
         if self.compact and len(instructions) > SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS:
             kept = instructions[:SPEECH_SERVER_OWN_MODEL_COMPACT_CHARS].rsplit(" ", 1)[0]
-            logger.info("Local Live: the answer prompt keeps its opening, %d of %d characters, with the call's %d tools.",
-                        len(kept), len(instructions), len(tools))
+            logger.info("Local Live: the answer prompt keeps its opening, %d of %d characters, with the call's %d tools (%s); opening: %s",
+                        len(kept), len(instructions), len(tools),
+                        ", ".join(sorted(str(tool.get("name") or "?") for tool in tools)),
+                        kept[:240].replace("\n", " "))
             instructions = kept
         session["instructions"] = instructions
         # Always the call's current tools: a setup sent again with none
